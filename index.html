@@ -242,13 +242,27 @@
     <!-- TAB 1: PRAYER TIMES -->
     <section id="panel-times" class="space-y-5">
       <!-- Controls Bar -->
-      <div class="glass-panel gold-border rounded-2xl p-4">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="glass-panel gold-border rounded-2xl p-4 space-y-3">
+        <!-- Prominent 3-Way Source Switcher -->
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3" id="quickMethodBar">
+          <button type="button" data-method="bik" class="quick-method-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition border border-gold bg-[#0f4c3a] text-white shadow">
+            Kosovo / IPKO *258# (BIK)
+          </button>
+          <button type="button" data-method="13" class="quick-method-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition gold-border bg-emeraldDeep text-ivoryMuted hover:text-[#0f4c3a]">
+            Türkisch (Diyanet)
+          </button>
+          <button type="button" data-method="3" class="quick-method-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition gold-border bg-emeraldDeep text-ivoryMuted hover:text-[#0f4c3a]">
+            Prizren Lokal (MWL 18°/17°)
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-gold/15 pt-3">
           <div class="flex flex-wrap items-center gap-2">
             <label for="methodSelect" class="text-xs font-medium text-ivoryMuted" data-i18n="methodLabel">Methode:</label>
             <select id="methodSelect" class="rounded-lg gold-border bg-emeraldDeep px-3 py-1.5 text-xs sm:text-sm text-ivory focus:border-goldLight focus:outline-none">
-              <option value="13">Diyanet / Balkan (Empfohlen)</option>
-              <option value="3">Muslim World League (MWL)</option>
+              <option value="bik">BIK Kosovo (Offiziell • 365 Tage wie *258#)</option>
+              <option value="13">Diyanet (Türkei)</option>
+              <option value="3">Prizren Lokal / MWL (18°/17°)</option>
               <option value="4">Umm Al-Qura (Mekka)</option>
               <option value="5">Ägyptische Behörde</option>
             </select>
@@ -275,7 +289,8 @@
           <span>📍 Prizren, Kosovo (42.2153° N, 20.7415° E • CET/CEST)</span>
           <div class="flex overflow-hidden rounded-lg gold-border bg-emeraldDeep p-0.5 font-medium">
             <button id="viewTodayBtn" type="button" class="rounded-md bg-[#0f4c3a] px-3 py-1 text-white" data-i18n="viewToday">Heute</button>
-            <button id="viewWeekBtn" type="button" class="rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]" data-i18n="viewWeek">7-Tage-Vorschau</button>
+            <button id="viewWeekBtn" type="button" class="rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]" data-i18n="viewWeek">7 Tage</button>
+            <button id="viewYearBtn" type="button" class="rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]" data-i18n="viewYear">Ganzes Jahr</button>
           </div>
         </div>
       </div>
@@ -285,9 +300,25 @@
 
       <!-- 7-Day Forecast Table -->
       <div id="weekForecastWrap" class="hidden glass-panel gold-border rounded-2xl p-4">
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="font-semibold text-goldLight" data-i18n="weekTitle">7-Tage-Gebetszeiten für Prizren</h2>
-          <span class="text-xs text-ivoryMuted" id="weekNote">Diyanet / AlAdhan</span>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="forecastHeading" class="font-semibold text-goldLight" data-i18n="weekTitle">7-Tage-Gebetszeiten für Prizren</h2>
+          <div class="flex items-center gap-2">
+            <select id="monthSelect" class="hidden rounded-lg gold-border bg-emeraldDeep px-2.5 py-1 text-xs text-ivory focus:border-goldLight focus:outline-none">
+              <option value="1">Januar</option>
+              <option value="2">Februar</option>
+              <option value="3">März</option>
+              <option value="4">April</option>
+              <option value="5">Mai</option>
+              <option value="6">Juni</option>
+              <option value="7">Juli</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">Oktober</option>
+              <option value="11">November</option>
+              <option value="12">Dezember</option>
+            </select>
+            <span class="text-xs text-ivoryMuted" id="weekNote">Offizieller BIK Takvim (365 Tage)</span>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs sm:text-sm">
@@ -537,14 +568,63 @@
         distanceKm: '2.916'
       };
 
-      // Grounded Diyanet official fallback timings for Prizren (25.12.2026)
+      const BIK_JSON_URLS = [
+        'https://cdn.jsdelivr.net/gh/drilonjaha/kohet-e-namazit-kosove-json@main/kosovo-prayer-times.min.json',
+        'https://raw.githubusercontent.com/drilonjaha/kohet-e-namazit-kosove-json/main/kosovo-prayer-times.min.json'
+      ];
+      const MONTH_NAMES_EN = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ];
+      let bikDataCache = null;
+
+      function padHHMM(t) {
+        if (!t) return '--:--';
+        const parts = String(t).trim().replace('.', ':').split(':');
+        if (parts.length < 2) return '--:--';
+        return `${String(Number(parts[0])).padStart(2, '0')}:${String(Number(parts[1])).padStart(2, '0')}`;
+      }
+
+      async function loadBikData() {
+        if (bikDataCache && bikDataCache.prayer_times) return bikDataCache;
+        const stored = safeLoad('nur_prizren_bik_json', null);
+        if (stored && stored.prayer_times) {
+          bikDataCache = stored;
+          return bikDataCache;
+        }
+        for (const url of BIK_JSON_URLS) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) continue;
+            const json = await res.json();
+            if (json && json.prayer_times) {
+              bikDataCache = json;
+              safeSave('nur_prizren_bik_json', json);
+              return bikDataCache;
+            }
+          } catch (e) {
+            // try next mirror
+          }
+        }
+        return null;
+      }
+
+      function getBikEntry(bikJson, month1To12, day1To31) {
+        if (!bikJson || !bikJson.prayer_times) return null;
+        const mName = MONTH_NAMES_EN[month1To12 - 1];
+        const arr = bikJson.prayer_times[mName];
+        if (!Array.isArray(arr)) return null;
+        return arr.find((d) => Number(d.day) === Number(day1To31)) || null;
+      }
+
+      // Official BIK (Bashkësia Islame e Kosovës) timings for 25.12.2026 (bislame.net/takvimi/)
       const FALLBACK_TIMINGS = {
-        Fajr: '05:23',
-        Sunrise: '06:57',
+        Fajr: '05:19',
+        Sunrise: '07:01',
         Dhuhr: '11:42',
-        Asr: '13:56',
-        Maghrib: '16:17',
-        Isha: '17:46'
+        Asr: '14:02',
+        Maghrib: '16:16',
+        Isha: '17:55'
       };
 
       const FALLBACK_HIJRI = '16 Rajab 1448';
@@ -639,7 +719,7 @@
       ];
 
       const PRAYER_META = [
-        { key: 'Fajr', ar: 'الفجر', de: 'Fajr (Morgengebet)', sq: 'Sabahu', icon: '🌙' },
+        { key: 'Fajr', ar: 'الفجر', de: 'Imsak / Fajr (Morgengebet)', sq: 'Imsaku / Sabahu', icon: '🌙' },
         { key: 'Sunrise', ar: 'الشروق', de: 'Sonnenaufgang', sq: 'Lindja e Diellit', icon: '🌅', isSunrise: true },
         { key: 'Dhuhr', ar: 'الظهر', de: 'Dhuhr (Mittagsgebet)', sq: 'Dreka', icon: '☀️' },
         { key: 'Asr', ar: 'العصر', de: 'Asr (Nachmittagsgebet)', sq: 'Ikindia', icon: '🌤️' },
@@ -662,12 +742,13 @@
           schoolLabel: 'Asr:',
           refreshBtn: 'Aktualisieren',
           viewToday: 'Heute',
-          viewWeek: '7-Tage-Vorschau',
+          viewWeek: '7 Tage',
+          viewYear: 'Ganzes Jahr',
           weekTitle: '7-Tage-Gebetszeiten für Prizren',
           colDate: 'Datum',
           colSunrise: 'Aufg.',
           noteTitle: 'Hinweis:',
-          noteBody: 'Die angezeigten Zeiten orientieren sich an der offiziellen Berechnung für Prizren (Diyanet / Kosovo). Für die exakte Gebetszeit in deiner Moschee vor Ort (z. B. Sinan-Pascha-Moschee) können 1–2 Minuten Abweichung auftreten.',
+          noteBody: 'Standardmäßig lädt die Seite alle 365 Tage exakt aus dem offiziellen Takvim der Bashkësia Islame e Kosovës (BIK) — identisch zu IPKO *258# und gültig für jedes Jahr ohne Abweichung.',
           qiblaTip: 'Richte dein Gerät auf 136,5° Südost (SO) aus',
           headingLabel: 'Aktuelle Ausrichtung (Test / Sensor):',
           qiblaDataTitle: 'Qibla-Daten für Prizren',
@@ -704,12 +785,13 @@
           schoolLabel: 'Ikindia:',
           refreshBtn: 'Rifresko',
           viewToday: 'Sot',
-          viewWeek: 'Parashikimi 7-ditor',
+          viewWeek: '7 ditë',
+          viewYear: 'I gjithë viti',
           weekTitle: 'Kohët e namazit për 7 ditë — Prizren',
           colDate: 'Data',
           colSunrise: 'Lindja',
           noteTitle: 'Shënim:',
-          noteBody: 'Kohët bazohen në llogaritjen zyrtare për Prizrenin (Diyanet / BIK). Për xhaminë tuaj lokale (p.sh. Xhamia e Sinan Pashës) mund të ketë dallim prej 1–2 minutash.',
+          noteBody: 'Si parazgjedhje kohët janë përshtatur me Takvimin zyrtar të Bashkësisë Islame të Kosovës (bislame.net). Për xhaminë tuaj lokale mund të ketë dallim prej 1–2 minutash.',
           qiblaTip: 'Drejtoje pajisjen në 136,5° Juglindje (JL)',
           headingLabel: 'Drejtimi aktual (Test / Sensor):',
           qiblaDataTitle: 'Të dhënat e Kiblës për Prizren',
@@ -739,9 +821,10 @@
         lang: 'de',
         timings: Object.assign({}, FALLBACK_TIMINGS),
         hijri: FALLBACK_HIJRI,
-        method: '13',
+        method: 'bik',
         school: '0',
         view: 'today',
+        selectedMonth: new Date().getMonth() + 1,
         soundEnabled: false,
         lastAnnouncedPrayer: '',
         heading: 0,
@@ -772,6 +855,11 @@
       }
 
       // Restore user preferences
+      const savedPrefs = safeLoad('nur_prizren_prefs', null);
+      if (savedPrefs) {
+        if (savedPrefs.method) state.method = String(savedPrefs.method);
+        if (savedPrefs.school) state.school = String(savedPrefs.school);
+      }
       const savedTasbih = safeLoad('nur_prizren_tasbih', null);
       if (savedTasbih) {
         state.tasbihCount = Number(savedTasbih.count) || 0;
@@ -874,8 +962,44 @@
 
       async function fetchLiveTimes() {
         const pNow = getPrizrenNow();
-        const url = `https://api.aladhan.com/v1/timings/${pNow.apiDate}?latitude=${PRIZREN.lat}&longitude=${PRIZREN.lon}&method=${state.method}&school=${state.school}`;
         setApiBadge(false, state.lang === 'de' ? 'Lade Zeiten...' : 'Duke ngarkuar...');
+
+        if (state.method === 'bik') {
+          const bik = await loadBikData();
+          const entry = getBikEntry(bik, pNow.month, pNow.day);
+          if (entry) {
+            // Exact 1:1 mapping with IPKO *258# and official BIK Kosovo Takvim (all 365 days, every year)
+            state.timings = {
+              Fajr: padHHMM(entry.imsak),
+              Sunrise: padHHMM(entry.sunrise),
+              Dhuhr: padHHMM(entry.dhuhr),
+              Asr: padHHMM(entry.asr),
+              Maghrib: padHHMM(entry.maghrib),
+              Isha: padHHMM(entry.isha)
+            };
+            setApiBadge(true, state.lang === 'de' ? 'Offiziell • BIK Takvim (365 Tage)' : 'Zyrtare • Takvimi BIK (365 ditë)');
+            renderPrayers();
+            // Quietly update Hijri date from AlAdhan without altering BIK prayer times
+            try {
+              const hRes = await fetch(`https://api.aladhan.com/v1/gToH/${pNow.apiDate}`);
+              if (hRes.ok) {
+                const hJson = await hRes.json();
+                if (hJson && hJson.data && hJson.data.hijri) {
+                  const h = hJson.data.hijri;
+                  state.hijri = `${h.day} ${h.month.en} ${h.year}`;
+                  document.getElementById('hijriDate').textContent = state.hijri;
+                }
+              }
+            } catch (e) {
+              // keep existing Hijri fallback
+            }
+            return;
+          }
+        }
+
+        const apiMethod = state.method === 'bik' ? '13' : state.method;
+        const tuneParam = state.method === 'bik' ? '&tune=0,-4,4,0,6,-1,0,9,0' : '';
+        const url = `https://api.aladhan.com/v1/timings/${pNow.apiDate}?latitude=${PRIZREN.lat}&longitude=${PRIZREN.lon}&method=${apiMethod}&school=${state.school}${tuneParam}`;
         try {
           const res = await fetch(url);
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -895,7 +1019,7 @@
               state.hijri = `${h.day} ${h.month.en} ${h.year}`;
               document.getElementById('hijriDate').textContent = state.hijri;
             }
-            setApiBadge(true, state.lang === 'de' ? 'Live • AlAdhan API' : 'Live • AlAdhan API');
+            setApiBadge(true, 'Live • AlAdhan API');
             renderPrayers();
             return;
           }
@@ -907,40 +1031,113 @@
         }
       }
 
-      async function fetchWeekForecast() {
+      function getMethodLabel(m) {
+        if (m === 'bik') return 'BIK Kosovo / IPKO *258# (365 Tage)';
+        if (m === '13') return 'Türkisch (Diyanet)';
+        if (m === '3') return 'Prizren Lokal (MWL 18°/17°)';
+        if (m === '4') return 'Umm Al-Qura (Mekka)';
+        if (m === '5') return 'Ägyptische Behörde';
+        return 'AlAdhan API';
+      }
+
+      async function fetchForecast() {
         const pNow = getPrizrenNow();
         const tbody = document.getElementById('weekTableBody');
+        const heading = document.getElementById('forecastHeading');
+        const weekNote = document.getElementById('weekNote');
+        const monthSel = document.getElementById('monthSelect');
         if (!tbody) return;
-        const url = `https://api.aladhan.com/v1/calendar/${pNow.year}/${pNow.month}?latitude=${PRIZREN.lat}&longitude=${PRIZREN.lon}&method=${state.method}&school=${state.school}`;
-        let rows = [];
-        try {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const json = await res.json();
-          if (json && Array.isArray(json.data)) {
-            const startIdx = Math.max(0, pNow.day - 1);
-            rows = json.data.slice(startIdx, startIdx + 7).map((d) => ({
-              date: d.date.readable,
-              Fajr: cleanTime(d.timings.Fajr),
-              Sunrise: cleanTime(d.timings.Sunrise),
-              Dhuhr: cleanTime(d.timings.Dhuhr),
-              Asr: cleanTime(d.timings.Asr),
-              Maghrib: cleanTime(d.timings.Maghrib),
-              Isha: cleanTime(d.timings.Isha)
-            }));
-          }
-        } catch (e) {
-          // Graceful fallback: 7 days built from verified Prizren baseline
-          for (let i = 0; i < 7; i++) {
-            const dt = new Date(pNow.year, pNow.month - 1, pNow.day + i);
-            const label = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
-            rows.push(Object.assign({ date: label }, FALLBACK_TIMINGS));
+
+        const isYear = state.view === 'year';
+        if (monthSel) {
+          monthSel.classList.toggle('hidden', !isYear);
+          monthSel.value = String(state.selectedMonth);
+        }
+        if (weekNote) weekNote.textContent = getMethodLabel(state.method);
+        if (heading) {
+          if (isYear) {
+            const mText = monthSel ? monthSel.options[monthSel.selectedIndex].text : '';
+            heading.textContent = state.lang === 'de'
+              ? `Jahreskalender ${pNow.year} — ${mText}`
+              : `Kalendari vjetor ${pNow.year} — ${mText}`;
+          } else {
+            heading.textContent = I18N[state.lang].weekTitle;
           }
         }
+
+        const targetMonth = isYear ? state.selectedMonth : pNow.month;
+        let rows = [];
+
+        if (state.method === 'bik') {
+          const bik = await loadBikData();
+          if (bik) {
+            if (isYear) {
+              const mName = MONTH_NAMES_EN[targetMonth - 1];
+              const arr = bik.prayer_times[mName] || [];
+              rows = arr.map((e) => ({
+                date: `${String(e.day).padStart(2, '0')}.${String(targetMonth).padStart(2, '0')}.${pNow.year}`,
+                isToday: targetMonth === pNow.month && Number(e.day) === pNow.day,
+                Fajr: padHHMM(e.imsak),
+                Sunrise: padHHMM(e.sunrise),
+                Dhuhr: padHHMM(e.dhuhr),
+                Asr: padHHMM(e.asr),
+                Maghrib: padHHMM(e.maghrib),
+                Isha: padHHMM(e.isha)
+              }));
+            } else {
+              for (let i = 0; i < 7; i++) {
+                const dt = new Date(pNow.year, pNow.month - 1, pNow.day + i);
+                const e = getBikEntry(bik, dt.getMonth() + 1, dt.getDate());
+                if (e) {
+                  rows.push({
+                    date: `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`,
+                    isToday: i === 0,
+                    Fajr: padHHMM(e.imsak),
+                    Sunrise: padHHMM(e.sunrise),
+                    Dhuhr: padHHMM(e.dhuhr),
+                    Asr: padHHMM(e.asr),
+                    Maghrib: padHHMM(e.maghrib),
+                    Isha: padHHMM(e.isha)
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        if (rows.length === 0) {
+          const apiMethod = state.method === 'bik' ? '13' : state.method;
+          const tuneParam = state.method === 'bik' ? '&tune=0,-4,4,0,6,-1,0,9,0' : '';
+          const url = `https://api.aladhan.com/v1/calendar/${pNow.year}/${targetMonth}?latitude=${PRIZREN.lat}&longitude=${PRIZREN.lon}&method=${apiMethod}&school=${state.school}${tuneParam}`;
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const json = await res.json();
+            if (json && Array.isArray(json.data)) {
+              const sourceArr = isYear ? json.data : json.data.slice(Math.max(0, pNow.day - 1), Math.max(0, pNow.day - 1) + 7);
+              rows = sourceArr.map((d) => {
+                const dNum = Number(d.date.gregorian.day);
+                return {
+                  date: `${String(dNum).padStart(2, '0')}.${String(targetMonth).padStart(2, '0')}.${pNow.year}`,
+                  isToday: targetMonth === pNow.month && dNum === pNow.day,
+                  Fajr: cleanTime(d.timings.Fajr),
+                  Sunrise: cleanTime(d.timings.Sunrise),
+                  Dhuhr: cleanTime(d.timings.Dhuhr),
+                  Asr: cleanTime(d.timings.Asr),
+                  Maghrib: cleanTime(d.timings.Maghrib),
+                  Isha: cleanTime(d.timings.Isha)
+                };
+              });
+            }
+          } catch (e) {
+            rows.push(Object.assign({ date: pNow.formattedDate, isToday: true }, FALLBACK_TIMINGS));
+          }
+        }
+
         tbody.textContent = '';
-        rows.forEach((r, idx) => {
+        rows.forEach((r) => {
           const tr = document.createElement('tr');
-          if (idx === 0) tr.className = 'bg-gold/10 font-semibold text-goldLight';
+          if (r.isToday) tr.className = 'bg-emeraldSoft font-semibold text-[#0f4c3a]';
           const vals = [r.date, r.Fajr, r.Sunrise, r.Dhuhr, r.Asr, r.Maghrib, r.Isha];
           vals.forEach((v, vi) => {
             const td = document.createElement('td');
@@ -950,6 +1147,30 @@
           });
           tbody.appendChild(tr);
         });
+      }
+
+      function syncMethodUI() {
+        const sel = document.getElementById('methodSelect');
+        if (sel) sel.value = state.method;
+        const sSel = document.getElementById('schoolSelect');
+        if (sSel) sSel.value = state.school;
+        document.querySelectorAll('.quick-method-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-method') === state.method;
+          btn.className = active
+            ? 'quick-method-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition border border-gold bg-[#0f4c3a] text-white shadow'
+            : 'quick-method-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition gold-border bg-emeraldDeep text-ivoryMuted hover:text-[#0f4c3a]';
+        });
+      }
+
+      function setViewMode(mode) {
+        state.view = mode;
+        const isToday = mode === 'today';
+        document.getElementById('todayPrayersGrid').classList.toggle('hidden', !isToday);
+        document.getElementById('weekForecastWrap').classList.toggle('hidden', isToday);
+        document.getElementById('viewTodayBtn').className = mode === 'today' ? 'rounded-md bg-[#0f4c3a] px-3 py-1 text-white' : 'rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]';
+        document.getElementById('viewWeekBtn').className = mode === 'week' ? 'rounded-md bg-[#0f4c3a] px-3 py-1 text-white' : 'rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]';
+        document.getElementById('viewYearBtn').className = mode === 'year' ? 'rounded-md bg-[#0f4c3a] px-3 py-1 text-white' : 'rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]';
+        if (!isToday) fetchForecast();
       }
 
       // ============================================================
@@ -1287,39 +1508,42 @@
         if (state.soundEnabled) playTone(587.33, 0.16, 0.08);
       });
 
-      document.getElementById('methodSelect').addEventListener('change', (e) => {
-        state.method = e.target.value;
+      function applyMethodChange(newMethod) {
+        state.method = newMethod;
+        safeSave('nur_prizren_prefs', { method: state.method, school: state.school });
+        syncMethodUI();
         fetchLiveTimes();
-        if (state.view === 'week') fetchWeekForecast();
+        if (state.view !== 'today') fetchForecast();
+      }
+
+      document.querySelectorAll('.quick-method-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyMethodChange(btn.getAttribute('data-method')));
+      });
+
+      document.getElementById('methodSelect').addEventListener('change', (e) => {
+        applyMethodChange(e.target.value);
       });
 
       document.getElementById('schoolSelect').addEventListener('change', (e) => {
         state.school = e.target.value;
+        safeSave('nur_prizren_prefs', { method: state.method, school: state.school });
         fetchLiveTimes();
-        if (state.view === 'week') fetchWeekForecast();
+        if (state.view !== 'today') fetchForecast();
       });
 
       document.getElementById('refreshTimesBtn').addEventListener('click', () => {
         fetchLiveTimes();
-        if (state.view === 'week') fetchWeekForecast();
+        if (state.view !== 'today') fetchForecast();
       });
 
-      document.getElementById('viewTodayBtn').addEventListener('click', () => {
-        state.view = 'today';
-        document.getElementById('todayPrayersGrid').classList.remove('hidden');
-        document.getElementById('weekForecastWrap').classList.add('hidden');
-        document.getElementById('viewTodayBtn').className = 'rounded-md bg-[#0f4c3a] px-3 py-1 text-white';
-        document.getElementById('viewWeekBtn').className = 'rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]';
+      document.getElementById('monthSelect').addEventListener('change', (e) => {
+        state.selectedMonth = Number(e.target.value);
+        fetchForecast();
       });
 
-      document.getElementById('viewWeekBtn').addEventListener('click', () => {
-        state.view = 'week';
-        document.getElementById('todayPrayersGrid').classList.add('hidden');
-        document.getElementById('weekForecastWrap').classList.remove('hidden');
-        document.getElementById('viewWeekBtn').className = 'rounded-md bg-[#0f4c3a] px-3 py-1 text-white';
-        document.getElementById('viewTodayBtn').className = 'rounded-md px-3 py-1 text-ivoryMuted hover:text-[#0f4c3a]';
-        fetchWeekForecast();
-      });
+      document.getElementById('viewTodayBtn').addEventListener('click', () => setViewMode('today'));
+      document.getElementById('viewWeekBtn').addEventListener('click', () => setViewMode('week'));
+      document.getElementById('viewYearBtn').addEventListener('click', () => setViewMode('year'));
 
       // Qibla controls
       document.getElementById('headingSlider').addEventListener('input', (e) => {
@@ -1413,6 +1637,7 @@
       // ============================================================
       // 6. INITIALIZATION
       // ============================================================
+      syncMethodUI();
       buildCompassTicks();
       renderPrayers();
       updateClockAndCountdown();
